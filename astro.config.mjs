@@ -9,6 +9,9 @@ import rehypeKatex from 'rehype-katex';
 export default defineConfig({
   site: 'https://motleytech.net',
   integrations: [react(), mdx()],
+  redirects: {
+    '/library': 'https://book-library-d23e4.web.app',
+  },
   markdown: {
     remarkPlugins: [remarkMath],
     rehypePlugins: [rehypeKatex],
