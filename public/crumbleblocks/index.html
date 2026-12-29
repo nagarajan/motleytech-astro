@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="CrumbleBlocks: a falling-block puzzle that gets faster with every level.">
+  <title>CrumbleBlocks | MotleyTech</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <h1>Crumble<span>Blocks</span></h1>
+    <a href="/">MotleyTech</a>
+  </header>
+
+  <main>
+    <section class="stats" aria-label="Current game">
+      <div class="stat"><h2>Score</h2><p id="score">0</p></div>
+      <div class="stat"><h2>Level</h2><p id="level">1</p></div>
+      <div class="stat"><h2>Lines</h2><p id="lines">0</p></div>
+      <div class="stat best"><h2>High score</h2><p id="best">0</p><small id="best-name">No scores yet</small></div>
+    </section>
+
+    <div class="board-wrap">
+      <canvas id="board" aria-label="Game board"></canvas>
+      <p id="toast" role="status"></p>
+      <div id="overlay">
+        <h2 id="overlay-title">Ready?</h2>
+        <p id="overlay-text">Fill a row to crumble it. Every 10 lines, the blocks fall faster.</p>
+        <form id="name-form" hidden>
+          <label for="name">You made the top 10! Your name:</label>
+          <input id="name" type="text" maxlength="16" autocomplete="off" spellcheck="false">
+          <button type="submit">Save score</button>
+        </form>
+        <button id="play" type="button">Play</button>
+        <p id="play-hint" class="hint">or press Enter</p>
+      </div>
+    </div>
+
+    <aside>
+      <section class="next"><h2>Next</h2><canvas id="next" aria-label="Next piece"></canvas></section>
+      <section class="scores">
+        <h2>Top 10 on this device</h2>
+        <ol id="score-list"></ol>
+      </section>
+      <section class="keys">
+        <h2>Controls</h2>
+        <dl>
+          <div><dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>A</kbd> <kbd>D</kbd></dt><dd>Move</dd></div>
+          <div><dt><kbd>&uarr;</kbd> or <kbd>W</kbd></dt><dd>Rotate</dd></div>
+          <div><dt><kbd>&darr;</kbd> or <kbd>S</kbd></dt><dd>Faster</dd></div>
+          <div><dt><kbd>Space</kbd></dt><dd>Drop</dd></div>
+          <div><dt><kbd>P</kbd> or <kbd>Esc</kbd></dt><dd>Pause</dd></div>
+        </dl>
+      </section>
+    </aside>
+  </main>
+
+  <div class="touch" aria-label="Touch controls">
+    <button type="button" data-action="left" aria-label="Move left">&larr;</button>
+    <button type="button" data-action="right" aria-label="Move right">&rarr;</button>
+    <button type="button" data-action="rotate" aria-label="Rotate">&#8635;</button>
+    <button type="button" data-action="down" aria-label="Move down faster">&darr;</button>
+    <button type="button" data-action="drop" aria-label="Drop">Drop</button>
+    <button type="button" data-action="pause" aria-label="Pause">II</button>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

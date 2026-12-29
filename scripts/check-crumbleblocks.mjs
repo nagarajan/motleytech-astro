@@ -1,0 +1,125 @@
+// Rule checks for CrumbleBlocks. Run with: node --test scripts/check-crumbleblocks.mjs
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { COLS, ROWS, SHAPES, Game, gravityInterval } from '../public/crumbleblocks/engine.js';
+
+function gameWith(type) {
+  const game = new Game();
+  game.next = type;
+  game.spawn();
+  return game;
+}
+
+const absolute = ({ cells, x, y }) =>
+  cells.map(([cx, cy]) => `${x + cx},${y + cy}`).sort().join(' ');
+
+test('every level is faster than the one before, up to level 21', () => {
+  for (let level = 2; level <= 21; level += 1) {
+    assert.ok(gravityInterval(level) < gravityInterval(level - 1), `level ${level}`);
+  }
+});
+
+test('each run of seven pieces contains every shape once', () => {
+  const game = new Game();
+  game.bag = [];
+  const drawn = Array.from({ length: 7 }, () => game.draw());
+  assert.deepEqual(drawn.sort(), Object.keys(SHAPES).sort());
+});
+
+test('rotation is clockwise, stays in place, and returns after four turns', () => {
+  const game = gameWith('T');
+  game.piece.y = 8;
+  const before = absolute(game.piece);
+  const { x, y } = game.piece;
+  game.rotate();
+  // A T pointing up points right after one clockwise turn.
+  assert.equal(absolute(game.piece), absolute({ x, y, cells: [[1, 0], [1, 1], [2, 1], [1, 2]] }));
+  for (let i = 0; i < 3; i += 1) game.rotate();
+  assert.equal(absolute(game.piece), before);
+});
+
+test('pieces stop at both walls and can still rotate there', () => {
+  for (const type of Object.keys(SHAPES)) {
+    for (const dx of [-1, 1]) {
+      const game = gameWith(type);
+      game.piece.y = 8;
+      game.rotate();
+      while (game.move(dx));
+      assert.ok(game.fits(game.piece));
+      assert.ok(game.rotate(), `${type} rotates at wall ${dx}`);
+      assert.ok(game.fits(game.piece));
+    }
+  }
+});
+
+test('soft drop speeds the piece up without jumping or dropping it fully', () => {
+  const game = gameWith('O');
+  game.tick(790);
+  assert.equal(game.piece.y, 0);
+  game.tick(16, true);
+  assert.equal(game.piece.y, 1);
+  for (let i = 0; i < 20; i += 1) game.tick(16, true);
+  assert.ok(game.piece.y > 5 && game.piece.y < ROWS - 2, `y=${game.piece.y}`);
+});
+
+test('hard drop lands and locks at once', () => {
+  const game = gameWith('O');
+  game.hardDrop();
+  assert.equal(game.board[ROWS - 1].filter(Boolean).length, 2);
+  assert.equal(game.score, (ROWS - 2) * 2);
+});
+
+test('clearing four lines scores, shifts rows down, and levels up at ten lines', () => {
+  const game = gameWith('I');
+  for (let y = ROWS - 4; y < ROWS; y += 1) {
+    game.board[y] = Array(COLS).fill('J');
+    game.board[y][0] = null;
+  }
+  game.board[ROWS - 5][5] = 'S';
+  game.lines = 6;
+  game.rotate();
+  while (game.move(-1));
+  const { score } = game;
+  const fall = (game.ghostY() - game.piece.y) * 2;
+  game.events = [];
+  game.hardDrop();
+  assert.equal(game.lines, 10);
+  assert.equal(game.level, 2);
+  assert.equal(game.score, score + fall + 800);
+  assert.equal(game.board[ROWS - 1][5], 'S');
+  assert.equal(game.board.flat().filter(Boolean).length, 1);
+  assert.equal(game.board.length, ROWS);
+  assert.deepEqual(game.events.map((e) => e.type), ['slam', 'clear', 'level']);
+});
+
+test('a landed piece cannot be kept alive forever', () => {
+  const game = gameWith('O');
+  const { piece } = game;
+  game.piece = { ...piece, y: game.ghostY() };
+  let elapsed = 0;
+  while (game.board.flat().every((c) => c === null) && elapsed < 20000) {
+    game.move(elapsed % 200 === 0 ? 1 : -1);
+    game.tick(100);
+    elapsed += 100;
+  }
+  assert.ok(elapsed < 5000, `locked after ${elapsed}ms`);
+});
+
+test('random play always ends cleanly', () => {
+  for (let run = 0; run < 200; run += 1) {
+    const game = new Game();
+    let steps = 0;
+    while (!game.over && steps < 20000) {
+      const roll = Math.random();
+      if (roll < 0.3) game.move(-1);
+      else if (roll < 0.6) game.move(1);
+      else if (roll < 0.8) game.rotate();
+      else if (roll < 0.85) game.hardDrop();
+      else game.tick(50, roll < 0.95);
+      if (!game.over) assert.ok(game.fits(game.piece));
+      steps += 1;
+    }
+    assert.ok(game.over);
+    assert.ok(game.board.every((row) => row.length === COLS));
+  }
+});
