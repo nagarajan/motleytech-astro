@@ -84,6 +84,27 @@ test('hard drop falls fast, ignores input on the way, then lands and locks', () 
   assert.deepEqual(game.events.map((e) => e.type), ['slam']);
 });
 
+test('a piece that lands on its own is announced once per landing', () => {
+  const touches = (game) => game.events.filter((e) => e.type === 'touch').length;
+  const game = gameWith('O');
+  game.board[10] = [null, null, null, null, 'J', 'J', 'J', null, null, null];
+  while (!game.grounded()) {
+    assert.equal(touches(game), 0);
+    game.tick(100);
+  }
+  assert.equal(touches(game), 1);
+  game.move(1);
+  game.rotate();
+  game.tick(100);
+  assert.equal(touches(game), 1, 'sliding along the ledge is quiet');
+  while (game.move(1));
+  while (!game.grounded()) game.tick(100, true);
+  assert.equal(touches(game), 2, 'falling off the ledge lands again');
+  while (game.board[ROWS - 1].every((c) => c === null)) game.tick(100);
+  assert.equal(touches(game), 2, 'locking adds nothing');
+  assert.ok(game.events.every((e) => e.type !== 'slam'));
+});
+
 test('hard drop on a piece that has already landed locks at once', () => {
   const game = gameWith('O');
   game.piece.y = game.ghostY();

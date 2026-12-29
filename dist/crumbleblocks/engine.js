@@ -79,6 +79,7 @@ export class Game {
     this.lockTimer = 0;
     this.lockResets = 0;
     this.lowestY = this.piece.y;
+    this.touchedY = -Infinity; // lowest row where this piece has come to rest
     if (!this.fits(this.piece)) this.end();
   }
 
@@ -196,6 +197,11 @@ export class Game {
       if (softDrop) this.score += 1;
     }
     if (this.grounded()) {
+      // Once per depth, so sliding or turning a landed piece stays quiet.
+      if (this.piece.y > this.touchedY) {
+        this.touchedY = this.piece.y;
+        this.events.push({ type: 'touch' });
+      }
       this.lockTimer += dt;
       if (this.lockTimer >= LOCK_DELAY) this.lock();
     }

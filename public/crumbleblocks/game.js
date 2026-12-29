@@ -6,6 +6,7 @@ import {
   isMuted,
   pauseSound,
   playCrumble,
+  playTap,
   playThud,
   setMuted,
   setVolume,
@@ -16,7 +17,9 @@ import {
 const CRUMBLE_MS = 800;
 
 const CELL = 30;
-const JOLT_MS = 140; // how long the board shakes after a drop lands
+// How far the board dips when a piece lands, in pixels, and for how long.
+const SLAM_JOLT = { depth: 6, ms: 140 };
+const TOUCH_JOLT = { depth: 2, ms: 90 };
 const REPEAT_DELAY = 170;
 const REPEAT_INTERVAL = 45;
 const COLORS = {
@@ -56,7 +59,7 @@ let held = new Map(); // key or button id -> action
 let direction = 0;
 let repeatTimer = 0;
 let crumbles = [];
-let jolt = 0;
+let jolt = { ...SLAM_JOLT, left: 0 };
 let crumbleMs = CRUMBLE_MS;
 let lastFrame = 0;
 
@@ -87,7 +90,7 @@ function drawBoard() {
   ctx.fillStyle = '#15100d';
   ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
   ctx.save();
-  ctx.translate(0, 6 * (jolt / JOLT_MS) ** 2);
+  ctx.translate(0, jolt.depth * (jolt.left / jolt.ms) ** 2);
 
   ctx.strokeStyle = 'rgb(255 255 255 / 0.045)';
   ctx.lineWidth = 1;
@@ -248,7 +251,7 @@ function start() {
   game = new Game();
   game.clearDelay = crumbleMs;
   crumbles = [];
-  jolt = 0;
+  jolt.left = 0;
   wakeSound();
   releaseAll();
   state = 'playing';
@@ -294,11 +297,19 @@ function primaryAction() {
   else if (state === 'ready' || (state === 'over' && $('name-form').hidden)) start();
 }
 
+function startJolt(kind) {
+  if (!reducedMotion.matches) jolt = { ...kind, left: kind.ms };
+}
+
 function handleEvents() {
   for (const event of game.events.splice(0)) {
     if (event.type === 'slam') {
-      if (!reducedMotion.matches) jolt = JOLT_MS;
+      startJolt(SLAM_JOLT);
       playThud(event.rows);
+    }
+    if (event.type === 'touch') {
+      startJolt(TOUCH_JOLT);
+      playTap();
     }
     if (event.type === 'clear') {
       crumbles.push(new Crumble(event, { cell: CELL, colors: COLORS, calm: reducedMotion.matches }));
@@ -460,7 +471,7 @@ function frame(now) {
   }
   if (state !== 'paused') {
     updateCrumbles(dt);
-    jolt = Math.max(0, jolt - dt);
+    jolt.left = Math.max(0, jolt.left - dt);
   }
   drawBoard();
   drawNext();

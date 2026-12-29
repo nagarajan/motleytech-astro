@@ -105,6 +105,14 @@ export function playThud(rows) {
   burst(at, { filter: 'lowpass', frequency: 650, peak: 1.1 * force, decay: 0.12 });
 }
 
+/** A brick settling gently under its own weight. */
+export function playTap() {
+  if (!ctx || muted) return;
+  const at = ctx.currentTime + 0.005;
+  thud(at, { from: 240, to: 95, peak: 0.55, decay: 0.14 });
+  burst(at, { filter: 'lowpass', frequency: 900, peak: 0.5, decay: 0.055 });
+}
+
 /** Snapping bricks, then falling rubble, stretched to match the animation. */
 export function playCrumble(durationMs, rows) {
   if (!ctx || muted) return;
