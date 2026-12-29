@@ -9,7 +9,8 @@ export function openTuningPanel({ initial, onChange, onPreview }) {
   const panel = document.createElement('section');
   panel.className = 'tune';
   panel.innerHTML = `
-    <h2>Tuning (scores not saved)</h2>
+    <h2>Tuning</h2>
+    <small>Normal games save scores. Try games don't.</small>
     <label>Crumble time: <output></output> ms
       <input type="range" min="200" max="3000" step="50">
     </label>

@@ -67,6 +67,7 @@ let held = new Map(); // key or button id -> action
 let direction = 0;
 let repeatTimer = 0;
 let crumbles = [];
+let practice = false; // set for games begun with the tuning panel's Try buttons
 let popups = [];
 let jolt = { ...SLAM_JOLT, left: 0 };
 let crumbleMs = CRUMBLE_MS;
@@ -294,6 +295,7 @@ function releaseAll() {
 }
 
 function start() {
+  practice = false;
   game = new Game();
   game.clearDelay = crumbleMs;
   crumbles = [];
@@ -325,10 +327,13 @@ function resume() {
 function finish() {
   state = 'over';
   releaseAll();
-  const askName = !tuning && qualifies(game.score);
+  const askName = !practice && qualifies(game.score);
+  let note = '';
+  if (practice) note = '. Started with a Try button, so not saved.';
+  else if (!askName) note = '. Not a top 10 score this time.';
   showOverlay({
     title: 'Game over',
-    text: `${game.score.toLocaleString()} points, level ${game.level}`,
+    text: `${game.score.toLocaleString()} points, level ${game.level}${note}`,
     button: 'Play again',
     askName,
   });
@@ -382,6 +387,7 @@ function showSound() {
 /** Tuning only: starts a game with full rows at the bottom and breaks them. */
 function previewClear(count) {
   start();
+  practice = true;
   const types = Object.keys(SHAPES);
   const pick = () => types[Math.floor(Math.random() * types.length)];
   for (let y = ROWS - count - 3; y < ROWS; y += 1) {
