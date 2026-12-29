@@ -4,6 +4,8 @@ import { read, write } from './storage.js';
 
 export const MAX_SCORES = 10;
 export const MAX_NAME = 16;
+/** A score must be above this to count; shown as the target until one is. */
+export const SCORE_TO_BEAT = 1000;
 
 const SCORES_KEY = 'crumbleblocks.scores';
 const NAME_KEY = 'crumbleblocks.name';
@@ -13,7 +15,7 @@ export function getScores() {
     const parsed = JSON.parse(read(SCORES_KEY) ?? '[]');
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((s) => s && typeof s.name === 'string' && Number.isFinite(s.score))
+      .filter((s) => s && typeof s.name === 'string' && s.score > SCORE_TO_BEAT)
       .sort((a, b) => b.score - a.score)
       .slice(0, MAX_SCORES);
   } catch {
@@ -22,7 +24,7 @@ export function getScores() {
 }
 
 export function qualifies(score) {
-  if (score <= 0) return false;
+  if (score <= SCORE_TO_BEAT) return false;
   const scores = getScores();
   return scores.length < MAX_SCORES || score > scores[scores.length - 1].score;
 }

@@ -1,6 +1,6 @@
 import { COLS, ROWS, SHAPES, Game } from './engine.js';
 import { Crumble, SETTLE_START } from './crumble.js';
-import { addScore, getLastName, getScores, qualifies } from './scores.js';
+import { SCORE_TO_BEAT, addScore, getLastName, getScores, qualifies } from './scores.js';
 import {
   getVolume,
   isMuted,
@@ -240,8 +240,8 @@ function updateStats() {
 
 function renderScores(latest = -1) {
   const scores = getScores();
-  setText('best', (scores[0]?.score ?? 0).toLocaleString());
-  setText('best-name', scores[0]?.name ?? 'No scores yet');
+  setText('best', (scores[0]?.score ?? SCORE_TO_BEAT).toLocaleString());
+  setText('best-name', scores[0]?.name ?? 'Score to beat');
 
   const items = scores.map((entry, index) => {
     const li = document.createElement('li');
@@ -263,7 +263,7 @@ function renderScores(latest = -1) {
   if (items.length === 0) {
     const li = document.createElement('li');
     li.className = 'empty';
-    li.textContent = 'Be the first!';
+    li.textContent = `Beat ${SCORE_TO_BEAT.toLocaleString()} to be the first!`;
     items.push(li);
   }
   $('score-list').replaceChildren(...items);
@@ -330,6 +330,7 @@ function finish() {
   const askName = !practice && qualifies(game.score);
   let note = '';
   if (practice) note = '. Started with a Try button, so not saved.';
+  else if (game.score <= SCORE_TO_BEAT) note = `. Beat ${SCORE_TO_BEAT.toLocaleString()} to save a high score.`;
   else if (!askName) note = '. Not a top 10 score this time.';
   showOverlay({
     title: 'Game over',

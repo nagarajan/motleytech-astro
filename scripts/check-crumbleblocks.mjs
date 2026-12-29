@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { COLS, ROWS, SHAPES, Game, gravityInterval } from '../public/crumbleblocks/engine.js';
+import { addScore, getScores, qualifies } from '../public/crumbleblocks/scores.js';
+import { write } from '../public/crumbleblocks/storage.js';
 
 function gameWith(type) {
   const game = new Game();
@@ -200,4 +202,18 @@ test('random play always ends cleanly', () => {
     assert.ok(game.over);
     assert.ok(game.board.every((row) => row.length === COLS));
   }
+});
+
+test('only scores above 1000 count, and only the best ten are kept', () => {
+  const entry = (score) => ({ name: 'A', score, level: 1, lines: 1 });
+  assert.equal(qualifies(1000), false);
+  assert.equal(qualifies(1001), true);
+  write('crumbleblocks.scores', JSON.stringify([entry(464), entry(1000), entry(1500)]));
+  assert.deepEqual(getScores().map((s) => s.score), [1500]);
+  for (let i = 1; i <= 9; i += 1) addScore(entry(2000 + i));
+  assert.equal(getScores().length, 10);
+  assert.equal(qualifies(1500), false);
+  assert.equal(qualifies(1501), true);
+  assert.equal(addScore(entry(9000)), 0);
+  assert.equal(getScores().length, 10);
 });
