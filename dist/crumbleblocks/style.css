@@ -140,6 +140,32 @@ button {
 button:hover { filter: brightness(1.1); }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
+#sound {
+  margin: 0 auto 0 12px;
+  padding: 2px 11px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--accent);
+}
+#sound[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+
+.tune {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1;
+  display: grid;
+  gap: 8px;
+  width: 260px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px dashed var(--accent);
+  border-radius: 10px;
+  font-size: 0.85rem;
+}
+.tune input { padding: 0; }
+.tune button { padding: 6px 12px; }
+
 #score-list { margin: 0; padding: 0; list-style: none; font-size: 0.9rem; }
 #score-list li {
   display: grid;
@@ -225,4 +251,9 @@ kbd {
   .board-wrap { align-self: center; margin-bottom: 8px; }
   .touch { order: 1; width: 100%; }
   aside { order: 2; align-self: center; padding: 0 10px 14px; }
+}
+
+@media (max-width: 350px) {
+  header a { display: none; }
+  .next { right: 14px; }
 }

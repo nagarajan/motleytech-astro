@@ -1,5 +1,10 @@
 import { COLS, ROWS, SHAPES, Game } from './engine.js';
+import { Crumble, SETTLE_START } from './crumble.js';
 import { addScore, getLastName, getScores, qualifies } from './scores.js';
+import { isMuted, pauseSound, playCrumble, setMuted, wakeSound } from './sound.js';
+
+/** How long a completed line takes to crumble. Try values at /crumbleblocks/?tune */
+const CRUMBLE_MS = 800;
 
 const CELL = 30;
 const REPEAT_DELAY = 170;
@@ -25,9 +30,11 @@ const KEYS = {
   ' ': 'drop',
   p: 'pause',
   escape: 'pause',
+  m: 'mute',
 };
 
 const $ = (id) => document.getElementById(id);
+const tuning = new URLSearchParams(window.location.search).has('tune');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const boardCtx = setupCanvas($('board'), COLS * CELL, ROWS * CELL);
@@ -38,7 +45,8 @@ let state = 'ready'; // ready | playing | paused | over
 let held = new Map(); // key or button id -> action
 let direction = 0;
 let repeatTimer = 0;
-let crumbs = [];
+let crumbles = [];
+let crumbleMs = CRUMBLE_MS;
 let lastFrame = 0;
 
 function setupCanvas(canvas, width, height) {
@@ -82,12 +90,14 @@ function drawBoard() {
   ctx.stroke();
 
   game.board.forEach((row, y) => {
+    if (game.clearing?.rows.includes(y)) return; // drawn by the crumble animation
+    const offset = settleOffset(y);
     row.forEach((type, x) => {
-      if (type) drawBlock(ctx, x * CELL, y * CELL, COLORS[type]);
+      if (type) drawBlock(ctx, x * CELL, y * CELL + offset, COLORS[type]);
     });
   });
 
-  if (state === 'playing' || state === 'paused') {
+  if (!game.clearing && (state === 'playing' || state === 'paused')) {
     const { cells, x, y, type } = game.piece;
     const ghostY = game.ghostY();
     ctx.strokeStyle = COLORS[type];
@@ -102,12 +112,15 @@ function drawBoard() {
     for (const [cx, cy] of cells) drawBlock(ctx, (x + cx) * CELL, (y + cy) * CELL, COLORS[type]);
   }
 
-  for (const c of crumbs) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, c.life * 2));
-    ctx.fillStyle = c.color;
-    ctx.fillRect(c.x, c.y, c.size, c.size);
-  }
-  ctx.globalAlpha = 1;
+  for (const crumble of crumbles) crumble.draw(ctx, drawBlock);
+}
+
+/** How far a row above the gap has dropped, in pixels. */
+function settleOffset(y) {
+  if (!game.clearing) return 0;
+  const { rows, elapsed, duration } = game.clearing;
+  const t = Math.max(0, (elapsed / duration - SETTLE_START) / (1 - SETTLE_START));
+  return rows.filter((row) => row > y).length * CELL * Math.min(1, t * t);
 }
 
 function drawNext() {
@@ -123,34 +136,13 @@ function drawNext() {
   }
 }
 
-function crumble(rows) {
-  if (reducedMotion.matches) return;
-  for (const { index, row } of rows) {
-    row.forEach((type, x) => {
-      for (let i = 0; i < 5; i += 1) {
-        crumbs.push({
-          x: (x + Math.random() * 0.8) * CELL,
-          y: (index + Math.random() * 0.8) * CELL,
-          vx: (Math.random() - 0.5) * 160,
-          vy: -Math.random() * 160,
-          size: 4 + Math.random() * 7,
-          life: 0.6 + Math.random() * 0.5,
-          color: COLORS[type],
-        });
-      }
-    });
-  }
-}
-
-function updateCrumbs(dt) {
-  const seconds = dt / 1000;
-  for (const c of crumbs) {
-    c.vy += 900 * seconds;
-    c.x += c.vx * seconds;
-    c.y += c.vy * seconds;
-    c.life -= seconds;
-  }
-  crumbs = crumbs.filter((c) => c.life > 0);
+function updateCrumbles(dt) {
+  crumbles.forEach((crumble, i) => {
+    // While rows are breaking, follow the game's own clock exactly.
+    const current = game.clearing && i === crumbles.length - 1;
+    crumble.elapsed = current ? game.clearing.elapsed : crumble.elapsed + dt;
+  });
+  crumbles = crumbles.filter((crumble) => !crumble.done);
 }
 
 function setText(id, value) {
@@ -222,7 +214,9 @@ function releaseAll() {
 
 function start() {
   game = new Game();
-  crumbs = [];
+  game.clearDelay = crumbleMs;
+  crumbles = [];
+  wakeSound();
   releaseAll();
   state = 'playing';
   $('overlay').hidden = true;
@@ -234,11 +228,13 @@ function pause() {
   if (state !== 'playing') return;
   state = 'paused';
   releaseAll();
+  pauseSound();
   showOverlay({ title: 'Paused', text: 'Take your time.', button: 'Resume' });
 }
 
 function resume() {
   state = 'playing';
+  wakeSound();
   $('overlay').hidden = true;
   document.activeElement?.blur();
 }
@@ -246,7 +242,7 @@ function resume() {
 function finish() {
   state = 'over';
   releaseAll();
-  const askName = qualifies(game.score);
+  const askName = !tuning && qualifies(game.score);
   showOverlay({
     title: 'Game over',
     text: `${game.score.toLocaleString()} points, level ${game.level}`,
@@ -267,10 +263,37 @@ function primaryAction() {
 
 function handleEvents() {
   for (const event of game.events.splice(0)) {
-    if (event.type === 'clear') crumble(event.rows);
+    if (event.type === 'clear') {
+      crumbles.push(new Crumble(event, { cell: CELL, colors: COLORS, calm: reducedMotion.matches }));
+      playCrumble(event.duration, event.rows.length);
+    }
     if (event.type === 'level') toast(`Level ${event.level}`);
     if (event.type === 'over') finish();
   }
+}
+
+function toggleMute() {
+  setMuted(!isMuted());
+  showMute();
+}
+
+function showMute() {
+  $('sound').setAttribute('aria-pressed', String(!isMuted()));
+  $('sound').title = isMuted() ? 'Sound off (M)' : 'Sound on (M)';
+}
+
+/** Tuning only: starts a game with full rows at the bottom and breaks them. */
+function previewClear(count) {
+  start();
+  const types = Object.keys(SHAPES);
+  const pick = () => types[Math.floor(Math.random() * types.length)];
+  for (let y = ROWS - count - 3; y < ROWS; y += 1) {
+    const full = y >= ROWS - count;
+    game.board[y] = Array.from({ length: COLS }, () => (full || Math.random() < 0.6 ? pick() : null));
+    if (!full) game.board[y][Math.floor(Math.random() * COLS)] = null;
+  }
+  game.startClear();
+  handleEvents();
 }
 
 // ---------- Input ----------
@@ -283,6 +306,10 @@ function heldDirection() {
 }
 
 function press(id, action) {
+  if (action === 'mute') {
+    toggleMute();
+    return;
+  }
   if (action === 'pause') {
     if (state === 'playing') pause();
     else if (state === 'paused') resume();
@@ -355,6 +382,10 @@ for (const button of document.querySelectorAll('.touch button')) {
 }
 
 $('play').addEventListener('click', primaryAction);
+$('sound').addEventListener('click', () => {
+  toggleMute();
+  $('sound').blur();
+});
 $('name-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (state !== 'over' || $('name-form').hidden) return;
@@ -381,13 +412,27 @@ function frame(now) {
     game.tick(dt, [...held.values()].includes('down'));
     handleEvents();
   }
-  if (state !== 'paused') updateCrumbs(dt);
+  if (state !== 'paused') updateCrumbles(dt);
   drawBoard();
   drawNext();
   updateStats();
   requestAnimationFrame(frame);
 }
 
+if (tuning) {
+  import('./tune.js').then(({ openTuningPanel }) =>
+    openTuningPanel({
+      initial: CRUMBLE_MS,
+      onChange: (ms) => {
+        crumbleMs = ms;
+        game.clearDelay = ms;
+      },
+      onPreview: previewClear,
+    }),
+  );
+}
+
+showMute();
 renderScores();
 requestAnimationFrame((now) => {
   lastFrame = now;

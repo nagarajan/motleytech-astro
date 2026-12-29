@@ -92,6 +92,27 @@ test('clearing four lines scores, shifts rows down, and levels up at ten lines',
   assert.deepEqual(game.events.map((e) => e.type), ['slam', 'clear', 'level']);
 });
 
+test('full rows stay up while crumbling, then drop and bring the next piece', () => {
+  const game = gameWith('O');
+  game.clearDelay = 800;
+  game.board[ROWS - 1] = Array(COLS).fill('J');
+  game.board[ROWS - 2][0] = 'S';
+  const { piece } = game;
+  game.startClear();
+  game.tick(400);
+  assert.deepEqual(game.clearing.rows, [ROWS - 1]);
+  assert.equal(game.board[ROWS - 1].filter(Boolean).length, COLS);
+  assert.equal(game.move(1) || game.rotate(), false);
+  game.hardDrop();
+  assert.equal(game.piece, piece);
+  assert.equal(game.score, 100);
+  game.tick(400);
+  assert.equal(game.clearing, null);
+  assert.equal(game.board[ROWS - 1][0], 'S');
+  assert.equal(game.board.flat().filter(Boolean).length, 1);
+  assert.notEqual(game.piece, piece);
+});
+
 test('a landed piece cannot be kept alive forever', () => {
   const game = gameWith('O');
   const { piece } = game;
@@ -108,6 +129,7 @@ test('a landed piece cannot be kept alive forever', () => {
 test('random play always ends cleanly', () => {
   for (let run = 0; run < 200; run += 1) {
     const game = new Game();
+    game.clearDelay = run % 2 ? 300 : 0;
     let steps = 0;
     while (!game.over && steps < 20000) {
       const roll = Math.random();
@@ -116,7 +138,8 @@ test('random play always ends cleanly', () => {
       else if (roll < 0.8) game.rotate();
       else if (roll < 0.85) game.hardDrop();
       else game.tick(50, roll < 0.95);
-      if (!game.over) assert.ok(game.fits(game.piece));
+      // While rows crumble, the landed piece is already part of the board.
+      if (!game.over && !game.clearing) assert.ok(game.fits(game.piece));
       steps += 1;
     }
     assert.ok(game.over);

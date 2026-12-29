@@ -35,6 +35,8 @@ export class Game {
     this.level = 1;
     this.over = false;
     this.events = [];
+    this.clearDelay = 0; // ms that full rows stay up while they crumble
+    this.clearing = null;
     this.next = this.draw();
     this.spawn();
   }
@@ -98,13 +100,13 @@ export class Game {
   }
 
   move(dx) {
-    if (this.over || !this.tryPlace({ x: this.piece.x + dx })) return false;
+    if (this.over || this.clearing || !this.tryPlace({ x: this.piece.x + dx })) return false;
     this.touchLock();
     return true;
   }
 
   rotate() {
-    if (this.over) return false;
+    if (this.over || this.clearing) return false;
     const { size, x, y } = this.piece;
     const cells = this.piece.cells.map(([cx, cy]) => [size - 1 - cy, cx]);
     // In place first; nudge only when a wall or block is in the way.
@@ -135,7 +137,7 @@ export class Game {
   }
 
   hardDrop() {
-    if (this.over) return;
+    if (this.over || this.clearing) return;
     const y = this.ghostY();
     this.score += (y - this.piece.y) * 2;
     this.piece = { ...this.piece, y };
@@ -145,6 +147,11 @@ export class Game {
 
   tick(dt, softDrop = false) {
     if (this.over) return;
+    if (this.clearing) {
+      this.clearing.elapsed += dt;
+      if (this.clearing.elapsed >= this.clearing.duration) this.finishClear();
+      return;
+    }
     const gravity = gravityInterval(this.level);
     const interval = softDrop ? Math.min(SOFT_DROP_INTERVAL, gravity / 2) : gravity;
     // Clamp banked time so pressing "down" speeds the piece up without a jump.
@@ -170,30 +177,42 @@ export class Game {
       return;
     }
     for (const [cx, cy] of cells) this.board[y + cy][x + cx] = type;
-    this.clearLines();
-    this.spawn();
+    if (!this.startClear()) this.spawn();
   }
 
-  clearLines() {
-    const cleared = [];
+  /** Scores any full rows and starts crumbling them. False if there are none. */
+  startClear() {
+    const rows = [];
     this.board.forEach((row, index) => {
-      if (row.every(Boolean)) cleared.push({ index, row });
+      if (row.every(Boolean)) rows.push({ index, row });
     });
-    if (cleared.length === 0) return;
+    if (rows.length === 0) return false;
 
-    const kept = this.board.filter((row) => !row.every(Boolean));
-    const fresh = cleared.map(() => Array(COLS).fill(null));
+    this.score += LINE_SCORES[rows.length] * this.level;
+    this.lines += rows.length;
+    this.clearing = { rows: rows.map((r) => r.index), elapsed: 0, duration: this.clearDelay };
+    this.events.push({
+      type: 'clear',
+      rows,
+      duration: this.clearDelay,
+      column: this.piece.x + this.piece.size / 2,
+    });
+    if (this.clearDelay <= 0) this.finishClear();
+    return true;
+  }
+
+  finishClear() {
+    const kept = this.board.filter((_, index) => !this.clearing.rows.includes(index));
+    const fresh = this.clearing.rows.map(() => Array(COLS).fill(null));
     this.board = [...fresh, ...kept];
-
-    this.score += LINE_SCORES[cleared.length] * this.level;
-    this.lines += cleared.length;
-    this.events.push({ type: 'clear', rows: cleared });
+    this.clearing = null;
 
     const level = Math.floor(this.lines / LINES_PER_LEVEL) + 1;
     if (level > this.level) {
       this.level = level;
       this.events.push({ type: 'level', level });
     }
+    this.spawn();
   }
 
   end() {

@@ -1,0 +1,115 @@
+// Synthesised sound effects, so there are no audio files to load.
+
+import { read, write } from './storage.js';
+
+const VOLUME = 1.5;
+const MUTED_KEY = 'crumbleblocks.muted';
+
+let ctx = null;
+let master = null;
+let noise = null;
+let muted = read(MUTED_KEY) === 'yes';
+
+export const isMuted = () => muted;
+
+export function setMuted(value) {
+  muted = value;
+  write(MUTED_KEY, value ? 'yes' : 'no');
+  if (master) master.gain.value = value ? 0 : VOLUME;
+}
+
+/** Browsers only allow audio after a click or key press, so call this from one. */
+export function wakeSound() {
+  if (!ctx) {
+    if (!window.AudioContext) return;
+    ctx = new AudioContext();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : VOLUME;
+    // The compressor keeps a four-line clear from distorting.
+    master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const data = noise.getChannelData(0);
+    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+  }
+  ctx.resume().catch(() => {});
+}
+
+export function pauseSound() {
+  ctx?.suspend().catch(() => {});
+}
+
+const between = (min, max) => min + Math.random() * (max - min);
+
+function envelope(at, peak, attack, decay) {
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(peak, at + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
+  gain.connect(master);
+  return gain;
+}
+
+function burst(at, { filter, frequency, q = 1, peak, attack = 0.001, decay }) {
+  const source = ctx.createBufferSource();
+  source.buffer = noise;
+  source.loop = true;
+  const shape = ctx.createBiquadFilter();
+  shape.type = filter;
+  shape.frequency.value = frequency;
+  shape.Q.value = q;
+  source.connect(shape).connect(envelope(at, peak, attack, decay));
+  source.start(at, Math.random());
+  source.stop(at + attack + decay + 0.02);
+}
+
+function thud(at, { from, to, peak, decay }) {
+  const osc = ctx.createOscillator();
+  osc.frequency.setValueAtTime(from, at);
+  osc.frequency.exponentialRampToValueAtTime(to, at + decay);
+  osc.connect(envelope(at, peak, 0.002, decay));
+  osc.start(at);
+  osc.stop(at + decay + 0.03);
+}
+
+/** Snapping bricks, then falling rubble, stretched to match the animation. */
+export function playCrumble(durationMs, rows) {
+  if (!ctx || muted) return;
+  const start = ctx.currentTime + 0.01;
+  const length = durationMs / 1000;
+  const size = 0.7 + rows * 0.1;
+
+  thud(start, { from: 150, to: 50, peak: 0.5 * size, decay: 0.14 });
+  const snaps = 7 + rows * 2;
+  for (let i = 0; i < snaps; i += 1) {
+    const at = start + ((i + Math.random()) / snaps) * 0.4 * length;
+    burst(at, {
+      filter: 'bandpass',
+      frequency: between(1400, 4200),
+      q: 2.5,
+      peak: between(0.3, 0.8) * size,
+      decay: between(0.015, 0.05),
+    });
+  }
+
+  burst(start + 0.26 * length, {
+    filter: 'lowpass',
+    frequency: 420,
+    peak: 0.7 * size,
+    attack: 0.12 * length,
+    decay: 0.9 * length,
+  });
+  const stones = 12 + rows * 5;
+  for (let i = 0; i < stones; i += 1) {
+    // Squaring bunches the stones early, leaving a few stragglers.
+    const at = start + (0.32 + Math.random() ** 2 * 0.95) * length;
+    const pitch = between(110, 320);
+    thud(at, { from: pitch, to: pitch * 0.5, peak: between(0.06, 0.24) * size, decay: between(0.03, 0.08) });
+    burst(at, {
+      filter: 'bandpass',
+      frequency: between(500, 1800),
+      q: 1.5,
+      peak: between(0.08, 0.3) * size,
+      decay: between(0.02, 0.06),
+    });
+  }
+}

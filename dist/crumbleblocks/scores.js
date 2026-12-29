@@ -1,30 +1,12 @@
 // Top-ten table, kept in this browser's localStorage.
 
+import { read, write } from './storage.js';
+
 export const MAX_SCORES = 10;
 export const MAX_NAME = 16;
 
 const SCORES_KEY = 'crumbleblocks.scores';
 const NAME_KEY = 'crumbleblocks.name';
-
-// Used as-is when storage is blocked, so scores still last until the tab closes.
-const memory = new Map();
-
-function read(key) {
-  try {
-    return window.localStorage.getItem(key) ?? memory.get(key) ?? null;
-  } catch {
-    return memory.get(key) ?? null;
-  }
-}
-
-function write(key, value) {
-  memory.set(key, value);
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // Private mode or a full disk: the in-memory copy above still works.
-  }
-}
 
 export function getScores() {
   try {
