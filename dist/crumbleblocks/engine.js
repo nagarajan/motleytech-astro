@@ -25,6 +25,11 @@ export function gravityInterval(level) {
   return Math.max(30, 800 * 0.85 ** (level - 1));
 }
 
+/** How long a full drop takes: about 150ms from the top, less when closer. */
+function dropDuration(rows) {
+  return rows === 0 ? 0 : 60 + rows * 5;
+}
+
 export class Game {
   constructor(random = Math.random) {
     this.random = random;
@@ -37,6 +42,7 @@ export class Game {
     this.events = [];
     this.clearDelay = 0; // ms that full rows stay up while they crumble
     this.clearing = null;
+    this.dropping = null;
     this.next = this.draw();
     this.spawn();
   }
@@ -51,6 +57,11 @@ export class Game {
       }
     }
     return this.bag.pop();
+  }
+
+  /** True while the player has no control: a drop or a crumble is under way. */
+  get busy() {
+    return this.over || this.clearing !== null || this.dropping !== null;
   }
 
   spawn() {
@@ -100,13 +111,13 @@ export class Game {
   }
 
   move(dx) {
-    if (this.over || this.clearing || !this.tryPlace({ x: this.piece.x + dx })) return false;
+    if (this.busy || !this.tryPlace({ x: this.piece.x + dx })) return false;
     this.touchLock();
     return true;
   }
 
   rotate() {
-    if (this.over || this.clearing) return false;
+    if (this.busy) return false;
     const { size, x, y } = this.piece;
     const cells = this.piece.cells.map(([cx, cy]) => [size - 1 - cy, cx]);
     // In place first; nudge only when a wall or block is in the way.
@@ -137,12 +148,27 @@ export class Game {
   }
 
   hardDrop() {
-    if (this.over || this.clearing) return;
-    const y = this.ghostY();
-    this.score += (y - this.piece.y) * 2;
-    this.piece = { ...this.piece, y };
-    this.events.push({ type: 'slam' });
+    if (this.busy) return;
+    const from = this.piece.y;
+    const to = this.ghostY();
+    this.score += (to - from) * 2;
+    this.dropping = { from, to, elapsed: 0, duration: dropDuration(to - from) };
+    if (to === from) this.land();
+  }
+
+  land() {
+    const { from, to } = this.dropping;
+    this.dropping = null;
+    this.piece = { ...this.piece, y: to };
+    this.events.push({ type: 'slam', rows: to - from });
     this.lock();
+  }
+
+  /** Row to draw the piece at; fractional, and accelerating, during a drop. */
+  visibleY() {
+    if (!this.dropping) return this.piece.y;
+    const { from, to, elapsed, duration } = this.dropping;
+    return from + (to - from) * Math.min(1, elapsed / duration) ** 1.5;
   }
 
   tick(dt, softDrop = false) {
@@ -150,6 +176,11 @@ export class Game {
     if (this.clearing) {
       this.clearing.elapsed += dt;
       if (this.clearing.elapsed >= this.clearing.duration) this.finishClear();
+      return;
+    }
+    if (this.dropping) {
+      this.dropping.elapsed += dt;
+      if (this.dropping.elapsed >= this.dropping.duration) this.land();
       return;
     }
     const gravity = gravityInterval(this.level);

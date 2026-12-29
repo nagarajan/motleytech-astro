@@ -1,12 +1,13 @@
 import { COLS, ROWS, SHAPES, Game } from './engine.js';
 import { Crumble, SETTLE_START } from './crumble.js';
 import { addScore, getLastName, getScores, qualifies } from './scores.js';
-import { isMuted, pauseSound, playCrumble, setMuted, wakeSound } from './sound.js';
+import { isMuted, pauseSound, playCrumble, playThud, setMuted, wakeSound } from './sound.js';
 
 /** How long a completed line takes to crumble. Try values at /crumbleblocks/?tune */
 const CRUMBLE_MS = 800;
 
 const CELL = 30;
+const JOLT_MS = 140; // how long the board shakes after a drop lands
 const REPEAT_DELAY = 170;
 const REPEAT_INTERVAL = 45;
 const COLORS = {
@@ -46,6 +47,7 @@ let held = new Map(); // key or button id -> action
 let direction = 0;
 let repeatTimer = 0;
 let crumbles = [];
+let jolt = 0;
 let crumbleMs = CRUMBLE_MS;
 let lastFrame = 0;
 
@@ -75,6 +77,8 @@ function drawBoard() {
   const ctx = boardCtx;
   ctx.fillStyle = '#15100d';
   ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
+  ctx.save();
+  ctx.translate(0, 6 * (jolt / JOLT_MS) ** 2);
 
   ctx.strokeStyle = 'rgb(255 255 255 / 0.045)';
   ctx.lineWidth = 1;
@@ -98,7 +102,9 @@ function drawBoard() {
   });
 
   if (!game.clearing && (state === 'playing' || state === 'paused')) {
-    const { cells, x, y, type } = game.piece;
+    const { cells, x, type } = game.piece;
+    const y = game.visibleY();
+    if (game.dropping) drawStreak(ctx, y);
     const ghostY = game.ghostY();
     ctx.strokeStyle = COLORS[type];
     ctx.globalAlpha = 0.5;
@@ -113,6 +119,23 @@ function drawBoard() {
   }
 
   for (const crumble of crumbles) crumble.draw(ctx, drawBlock);
+  ctx.restore();
+}
+
+/** A fading trail above a dropping piece, so the eye can follow it. */
+function drawStreak(ctx, y) {
+  const { cells, x, type } = game.piece;
+  const columns = new Map();
+  for (const [cx, cy] of cells) columns.set(cx, Math.min(cy, columns.get(cx) ?? cy));
+  for (const [cx, cy] of columns) {
+    const bottom = (y + cy) * CELL + 4;
+    const top = Math.max((game.dropping.from + cy) * CELL, bottom - 7 * CELL);
+    const fade = ctx.createLinearGradient(0, top, 0, bottom);
+    fade.addColorStop(0, `${COLORS[type]}00`);
+    fade.addColorStop(1, `${COLORS[type]}88`);
+    ctx.fillStyle = fade;
+    ctx.fillRect((x + cx) * CELL + 3, top, CELL - 6, bottom - top);
+  }
 }
 
 /** How far a row above the gap has dropped, in pixels. */
@@ -216,6 +239,7 @@ function start() {
   game = new Game();
   game.clearDelay = crumbleMs;
   crumbles = [];
+  jolt = 0;
   wakeSound();
   releaseAll();
   state = 'playing';
@@ -263,6 +287,10 @@ function primaryAction() {
 
 function handleEvents() {
   for (const event of game.events.splice(0)) {
+    if (event.type === 'slam') {
+      if (!reducedMotion.matches) jolt = JOLT_MS;
+      playThud(event.rows);
+    }
     if (event.type === 'clear') {
       crumbles.push(new Crumble(event, { cell: CELL, colors: COLORS, calm: reducedMotion.matches }));
       playCrumble(event.duration, event.rows.length);
@@ -412,7 +440,10 @@ function frame(now) {
     game.tick(dt, [...held.values()].includes('down'));
     handleEvents();
   }
-  if (state !== 'paused') updateCrumbles(dt);
+  if (state !== 'paused') {
+    updateCrumbles(dt);
+    jolt = Math.max(0, jolt - dt);
+  }
   drawBoard();
   drawNext();
   updateStats();

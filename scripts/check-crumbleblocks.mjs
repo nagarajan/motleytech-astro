@@ -62,11 +62,33 @@ test('soft drop speeds the piece up without jumping or dropping it fully', () =>
   assert.ok(game.piece.y > 5 && game.piece.y < ROWS - 2, `y=${game.piece.y}`);
 });
 
-test('hard drop lands and locks at once', () => {
+test('hard drop falls fast, ignores input on the way, then lands and locks', () => {
   const game = gameWith('O');
+  const { x } = game.piece;
   game.hardDrop();
+  assert.equal(game.board.flat().filter(Boolean).length, 0);
+  let last = game.visibleY();
+  let elapsed = 0;
+  while (game.dropping) {
+    assert.equal(game.move(-1) || game.rotate(), false);
+    game.hardDrop();
+    assert.equal(game.piece.x, x);
+    assert.ok(game.visibleY() >= last && game.visibleY() <= ROWS - 2);
+    last = game.visibleY();
+    game.tick(16);
+    elapsed += 16;
+  }
+  assert.ok(elapsed >= 100 && elapsed <= 200, `took ${elapsed}ms`);
   assert.equal(game.board[ROWS - 1].filter(Boolean).length, 2);
   assert.equal(game.score, (ROWS - 2) * 2);
+  assert.deepEqual(game.events.map((e) => e.type), ['slam']);
+});
+
+test('hard drop on a piece that has already landed locks at once', () => {
+  const game = gameWith('O');
+  game.piece.y = game.ghostY();
+  game.hardDrop();
+  assert.equal(game.board[ROWS - 1].filter(Boolean).length, 2);
 });
 
 test('clearing four lines scores, shifts rows down, and levels up at ten lines', () => {
@@ -83,6 +105,7 @@ test('clearing four lines scores, shifts rows down, and levels up at ten lines',
   const fall = (game.ghostY() - game.piece.y) * 2;
   game.events = [];
   game.hardDrop();
+  game.tick(200);
   assert.equal(game.lines, 10);
   assert.equal(game.level, 2);
   assert.equal(game.score, score + fall + 800);

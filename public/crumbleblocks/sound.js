@@ -71,6 +71,17 @@ function thud(at, { from, to, peak, decay }) {
   osc.stop(at + decay + 0.03);
 }
 
+/** A heavy brick landing; longer falls hit harder. */
+export function playThud(rows) {
+  if (!ctx || muted) return;
+  const at = ctx.currentTime + 0.005;
+  const force = 0.55 + Math.min(1, rows / 18) * 0.45;
+  thud(at, { from: 170, to: 48, peak: 1.1 * force, decay: 0.32 });
+  // Laptop and phone speakers lose the low note, so add some audible knock.
+  thud(at, { from: 330, to: 110, peak: 0.45 * force, decay: 0.1 });
+  burst(at, { filter: 'lowpass', frequency: 650, peak: 1.1 * force, decay: 0.12 });
+}
+
 /** Snapping bricks, then falling rubble, stretched to match the animation. */
 export function playCrumble(durationMs, rows) {
   if (!ctx || muted) return;
