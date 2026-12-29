@@ -225,12 +225,14 @@ export class Game {
     });
     if (rows.length === 0) return false;
 
-    this.score += LINE_SCORES[rows.length] * this.level;
+    const points = LINE_SCORES[rows.length] * this.level;
+    this.score += points;
     this.lines += rows.length;
     this.clearing = { rows: rows.map((r) => r.index), elapsed: 0, duration: this.clearDelay };
     this.events.push({
       type: 'clear',
       rows,
+      points,
       duration: this.clearDelay,
       column: this.piece.x + this.piece.size / 2,
     });

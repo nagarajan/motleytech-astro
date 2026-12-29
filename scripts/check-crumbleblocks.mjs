@@ -157,6 +157,17 @@ test('full rows stay up while crumbling, then drop and bring the next piece', ()
   assert.notEqual(game.piece, piece);
 });
 
+test('clearing more rows at once earns more, multiplied by level', () => {
+  [100, 300, 500, 800].forEach((base, i) => {
+    const game = gameWith('O');
+    game.level = 5;
+    for (let n = 1; n <= i + 1; n += 1) game.board[ROWS - n] = Array(COLS).fill('J');
+    game.startClear();
+    assert.equal(game.score, base * 5);
+    assert.equal(game.events.find((e) => e.type === 'clear').points, base * 5);
+  });
+});
+
 test('a landed piece cannot be kept alive forever', () => {
   const game = gameWith('O');
   const { piece } = game;

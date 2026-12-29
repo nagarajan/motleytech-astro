@@ -20,6 +20,14 @@ const CELL = 30;
 // How far the board dips when a piece lands, in pixels, and for how long.
 const SLAM_JOLT = { depth: 6, ms: 140 };
 const TOUCH_JOLT = { depth: 2, ms: 90 };
+// Points shown where rows break, sized by how many rows went at once.
+const POPUP_MS = 1300;
+const POPUP_STYLES = [
+  { size: 29, color: '#f5ebe0' },
+  { size: 34, color: '#ffe0b8' },
+  { size: 39, color: '#ffc983' },
+  { size: 45, color: '#ffb54d' },
+];
 const REPEAT_DELAY = 170;
 const REPEAT_INTERVAL = 45;
 const COLORS = {
@@ -59,6 +67,7 @@ let held = new Map(); // key or button id -> action
 let direction = 0;
 let repeatTimer = 0;
 let crumbles = [];
+let popups = [];
 let jolt = { ...SLAM_JOLT, left: 0 };
 let crumbleMs = CRUMBLE_MS;
 let lastFrame = 0;
@@ -131,6 +140,43 @@ function drawBoard() {
   }
 
   for (const crumble of crumbles) crumble.draw(ctx, drawBlock);
+  for (const popup of popups) drawPopup(ctx, popup);
+  ctx.restore();
+}
+
+function addPopup({ rows, points }) {
+  const middle = rows.reduce((sum, { index }) => sum + index + 0.5, 0) / rows.length;
+  popups.push({
+    text: `+${points.toLocaleString()}`,
+    y: Math.max(70, Math.min((ROWS - 1) * CELL, middle * CELL)),
+    age: 0,
+    ...POPUP_STYLES[rows.length - 1],
+  });
+}
+
+/** Pops in, drifts up a little, then fades. */
+function drawPopup(ctx, { text, y, age, size, color }) {
+  const t = age / POPUP_MS;
+  const calm = reducedMotion.matches;
+  const grow = calm ? 1 : 0.6 + 0.4 * Math.min(1, age / 120);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (1 - t) / 0.3);
+  ctx.translate((COLS * CELL) / 2, y - (calm ? 0 : 34 * t));
+  ctx.scale(grow, grow);
+  ctx.font = `800 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = 'rgb(20 10 5 / 0.95)';
+  // Two passes of dark glow lift the number off the rubble behind it.
+  ctx.shadowColor = '#000';
+  ctx.shadowBlur = 36;
+  ctx.strokeText(text, 0, 0);
+  ctx.strokeText(text, 0, 0);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = color;
+  ctx.fillText(text, 0, 0);
   ctx.restore();
 }
 
@@ -251,6 +297,7 @@ function start() {
   game = new Game();
   game.clearDelay = crumbleMs;
   crumbles = [];
+  popups = [];
   jolt.left = 0;
   wakeSound();
   releaseAll();
@@ -314,6 +361,7 @@ function handleEvents() {
     if (event.type === 'clear') {
       crumbles.push(new Crumble(event, { cell: CELL, colors: COLORS, calm: reducedMotion.matches }));
       playCrumble(event.duration, event.rows.length);
+      addPopup(event);
     }
     if (event.type === 'level') toast(`Level ${event.level}`);
     if (event.type === 'over') finish();
@@ -471,6 +519,8 @@ function frame(now) {
   }
   if (state !== 'paused') {
     updateCrumbles(dt);
+    for (const popup of popups) popup.age += dt;
+    popups = popups.filter((popup) => popup.age < POPUP_MS);
     jolt.left = Math.max(0, jolt.left - dt);
   }
   drawBoard();
