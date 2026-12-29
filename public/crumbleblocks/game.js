@@ -1,7 +1,16 @@
 import { COLS, ROWS, SHAPES, Game } from './engine.js';
 import { Crumble, SETTLE_START } from './crumble.js';
 import { addScore, getLastName, getScores, qualifies } from './scores.js';
-import { isMuted, pauseSound, playCrumble, playThud, setMuted, wakeSound } from './sound.js';
+import {
+  getVolume,
+  isMuted,
+  pauseSound,
+  playCrumble,
+  playThud,
+  setMuted,
+  setVolume,
+  wakeSound,
+} from './sound.js';
 
 /** How long a completed line takes to crumble. Try values at /crumbleblocks/?tune */
 const CRUMBLE_MS = 800;
@@ -302,10 +311,11 @@ function handleEvents() {
 
 function toggleMute() {
   setMuted(!isMuted());
-  showMute();
+  showSound();
 }
 
-function showMute() {
+function showSound() {
+  $('volume').value = getVolume();
   $('sound').setAttribute('aria-pressed', String(!isMuted()));
   $('sound').title = isMuted() ? 'Sound off (M)' : 'Sound on (M)';
 }
@@ -414,6 +424,14 @@ $('sound').addEventListener('click', () => {
   toggleMute();
   $('sound').blur();
 });
+$('volume').addEventListener('change', () => {
+  setVolume(Number($('volume').value));
+  showSound();
+  wakeSound();
+  playThud(12); // a sample at the new level
+});
+// After a mouse or touch drag, give the arrow keys back to the game.
+$('volume').addEventListener('pointerup', () => $('volume').blur());
 $('name-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (state !== 'over' || $('name-form').hidden) return;
@@ -463,7 +481,7 @@ if (tuning) {
   );
 }
 
-showMute();
+showSound();
 renderScores();
 requestAnimationFrame((now) => {
   lastFrame = now;

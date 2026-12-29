@@ -149,6 +149,16 @@ button:hover { filter: brightness(1.1); }
 }
 #sound[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
 
+.volume { display: flex; align-items: center; gap: 12px; }
+.volume label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+input[type="range"] { min-width: 0; padding: 0; accent-color: var(--accent); }
+
 .tune {
   position: fixed;
   right: 12px;
@@ -163,7 +173,6 @@ button:hover { filter: brightness(1.1); }
   border-radius: 10px;
   font-size: 0.85rem;
 }
-.tune input { padding: 0; }
 .tune button { padding: 6px 12px; }
 
 #score-list { margin: 0; padding: 0; list-style: none; font-size: 0.9rem; }

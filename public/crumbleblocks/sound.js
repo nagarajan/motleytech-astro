@@ -2,20 +2,40 @@
 
 import { read, write } from './storage.js';
 
-const VOLUME = 1.5;
+const MIX_GAIN = 1.5;
+const MAX_GAIN = 1; // the loudest effects peak just under full scale
+const DEFAULT_VOLUME = 80;
 const MUTED_KEY = 'crumbleblocks.muted';
+const VOLUME_KEY = 'crumbleblocks.volume';
 
 let ctx = null;
-let master = null;
+let mix = null; // every effect feeds this
+let master = null; // the player's volume
 let noise = null;
 let muted = read(MUTED_KEY) === 'yes';
+let volume = Number(read(VOLUME_KEY)) || DEFAULT_VOLUME; // 1 to 100, kept while muted
+
+/** Curved, because loudness is not heard linearly. */
+const gainLevel = () => (muted ? 0 : MAX_GAIN * (volume / 100) ** 1.5);
 
 export const isMuted = () => muted;
+
+/** What the player hears, 0 to 100. */
+export const getVolume = () => (muted ? 0 : volume);
 
 export function setMuted(value) {
   muted = value;
   write(MUTED_KEY, value ? 'yes' : 'no');
-  if (master) master.gain.value = value ? 0 : VOLUME;
+  if (master) master.gain.value = gainLevel();
+}
+
+/** Zero mutes, and unmuting later brings back the previous level. */
+export function setVolume(value) {
+  if (value > 0) {
+    volume = Math.min(100, value);
+    write(VOLUME_KEY, String(volume));
+  }
+  setMuted(value <= 0);
 }
 
 /** Browsers only allow audio after a click or key press, so call this from one. */
@@ -24,9 +44,12 @@ export function wakeSound() {
     if (!window.AudioContext) return;
     ctx = new AudioContext();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : VOLUME;
-    // The compressor keeps a four-line clear from distorting.
-    master.connect(ctx.createDynamicsCompressor()).connect(ctx.destination);
+    master.gain.value = gainLevel();
+    mix = ctx.createGain();
+    mix.gain.value = MIX_GAIN;
+    // The compressor keeps a four-line clear from distorting. Volume comes after
+    // it, so turning up the volume never changes the character of the sound.
+    mix.connect(ctx.createDynamicsCompressor()).connect(master).connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
@@ -45,7 +68,7 @@ function envelope(at, peak, attack, decay) {
   gain.gain.setValueAtTime(0.0001, at);
   gain.gain.exponentialRampToValueAtTime(peak, at + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
-  gain.connect(master);
+  gain.connect(mix);
   return gain;
 }
 
