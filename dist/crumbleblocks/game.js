@@ -1,5 +1,6 @@
 import { COLS, ROWS, SHAPES, Game } from './engine.js';
 import { Crumble, SETTLE_START } from './crumble.js';
+import { Gesture } from './gestures.js';
 import { SCORE_TO_BEAT, addScore, getLastName, getScores, qualifies } from './scores.js';
 import {
   getVolume,
@@ -12,6 +13,7 @@ import {
   setVolume,
   wakeSound,
 } from './sound.js';
+import { read, write } from './storage.js';
 
 /** How long a completed line takes to crumble. Try values at /crumbleblocks/?tune */
 const CRUMBLE_MS = 800;
@@ -54,8 +56,11 @@ const KEYS = {
   m: 'mute',
 };
 
+const BUTTONS_KEY = 'crumbleblocks.buttons';
+
 const $ = (id) => document.getElementById(id);
 const tuning = new URLSearchParams(window.location.search).has('tune');
+const touchScreen = window.matchMedia('(pointer: coarse)');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 const boardCtx = setupCanvas($('board'), COLS * CELL, ROWS * CELL);
@@ -64,6 +69,8 @@ const nextCtx = setupCanvas($('next'), 5 * CELL, 3 * CELL);
 let game = new Game();
 let state = 'ready'; // ready | playing | paused | over
 let held = new Map(); // key or button id -> action
+const gestures = new Map(); // pointer id -> Gesture
+let seenPiece = 0;
 let direction = 0;
 let repeatTimer = 0;
 let crumbles = [];
@@ -286,10 +293,14 @@ function showOverlay({ title, text, button, askName = false }) {
   $('name-form').hidden = !askName;
   $('play').hidden = askName;
   $('play-hint').hidden = askName;
+  $('overlay').dataset.state = state;
   $('overlay').hidden = false;
+  $('overlay').scrollTop = 0;
 }
 
 function releaseAll() {
+  gestures.clear();
+  for (const button of document.querySelectorAll('.pressed')) button.classList.remove('pressed');
   held = new Map();
   direction = 0;
 }
@@ -473,17 +484,96 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
 
-for (const button of document.querySelectorAll('.touch button')) {
+for (const button of document.querySelectorAll('[data-action]')) {
   const id = `touch-${button.dataset.action}`;
   button.addEventListener('pointerdown', (event) => {
     event.preventDefault();
+    button.classList.add('pressed');
     press(id, button.dataset.action);
   });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
-    button.addEventListener(type, () => release(id));
+    button.addEventListener(type, () => {
+      button.classList.remove('pressed');
+      release(id);
+    });
   }
   button.addEventListener('contextmenu', (event) => event.preventDefault());
 }
+
+// Fingers anywhere outside the buttons and menus steer the piece.
+document.addEventListener('pointerdown', (event) => {
+  if (state !== 'playing' || event.pointerType === 'mouse') return;
+  if (event.target.closest('button, a, input, label, #overlay, .tune')) return;
+  const id = `finger-${event.pointerId}`;
+  const tap = (action) => {
+    press(`${id}-${action}`, action);
+    release(`${id}-${action}`);
+  };
+  gestures.set(
+    event.pointerId,
+    new Gesture({
+      x: event.clientX,
+      y: event.clientY,
+      time: event.timeStamp,
+      cell: $('board').clientWidth / COLS,
+      actions: {
+        move: (step) => {
+          game.move(step);
+          handleEvents();
+        },
+        soft: (on) => (on ? press(id, 'down') : release(id)),
+        rotate: () => tap('rotate'),
+        drop: () => tap('drop'),
+      },
+    }),
+  );
+});
+document.addEventListener('pointermove', (event) => {
+  gestures.get(event.pointerId)?.move(event.clientX, event.clientY, event.timeStamp);
+});
+document.addEventListener('pointerup', (event) => {
+  const gesture = gestures.get(event.pointerId);
+  gestures.delete(event.pointerId);
+  gesture?.end(event.clientX, event.clientY, event.timeStamp);
+});
+document.addEventListener('pointercancel', (event) => {
+  gestures.get(event.pointerId)?.cancel();
+  gestures.delete(event.pointerId);
+});
+
+/** Touch screens keep only the game in view; the rest moves into the menu. */
+function arrangeScreen() {
+  const find = (selector) => document.querySelector(selector);
+  const tune = find('.tune');
+  if (touchScreen.matches) {
+    document.body.append($('overlay'));
+    $('overlay').prepend(find('header'));
+    find('.stats').append(find('.next'));
+    $('extras').append(find('.volume'), find('.scores'));
+    if (tune) $('extras').append(tune);
+  } else {
+    document.body.prepend(find('header'));
+    find('.board-wrap').append($('overlay'));
+    find('aside').prepend(find('.next'), find('.volume'), find('.scores'));
+    if (tune) document.body.append(tune);
+  }
+}
+
+function showButtons(on) {
+  $('show-buttons').checked = on;
+  document.body.classList.toggle('no-buttons', !on);
+}
+
+touchScreen.addEventListener('change', arrangeScreen);
+// Turning the phone moves everything, so give the player a moment.
+window.matchMedia('(orientation: landscape)').addEventListener('change', () => {
+  if (touchScreen.matches) pause();
+});
+$('show-buttons').addEventListener('change', () => {
+  const on = $('show-buttons').checked;
+  write(BUTTONS_KEY, on ? 'yes' : 'no');
+  showButtons(on);
+});
 
 $('play').addEventListener('click', primaryAction);
 $('sound').addEventListener('click', () => {
@@ -523,6 +613,10 @@ function frame(now) {
     repeatMove(dt);
     game.tick(dt, [...held.values()].includes('down'));
     handleEvents();
+    if (game.spawned !== seenPiece) {
+      seenPiece = game.spawned;
+      for (const gesture of gestures.values()) gesture.nextPiece();
+    }
   }
   if (state !== 'paused') {
     updateCrumbles(dt);
@@ -537,7 +631,7 @@ function frame(now) {
 }
 
 if (tuning) {
-  import('./tune.js').then(({ openTuningPanel }) =>
+  import('./tune.js').then(({ openTuningPanel }) => {
     openTuningPanel({
       initial: CRUMBLE_MS,
       onChange: (ms) => {
@@ -545,10 +639,13 @@ if (tuning) {
         game.clearDelay = ms;
       },
       onPreview: previewClear,
-    }),
-  );
+    });
+    arrangeScreen();
+  });
 }
 
+arrangeScreen();
+showButtons(read(BUTTONS_KEY) !== 'no');
 showSound();
 renderScores();
 requestAnimationFrame((now) => {

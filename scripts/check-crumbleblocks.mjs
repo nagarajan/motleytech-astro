@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { COLS, ROWS, SHAPES, Game, gravityInterval } from '../public/crumbleblocks/engine.js';
+import { Gesture } from '../public/crumbleblocks/gestures.js';
 import { addScore, getScores, qualifies } from '../public/crumbleblocks/scores.js';
 import { write } from '../public/crumbleblocks/storage.js';
 
@@ -216,4 +217,69 @@ test('only scores above 1000 count, and only the best ten are kept', () => {
   assert.equal(qualifies(1501), true);
   assert.equal(addScore(entry(9000)), 0);
   assert.equal(getScores().length, 10);
+});
+
+/** Plays a finger path of [x, y, ms] points and returns what it did. */
+function swipe(points, { lift = true, cell = 26 } = {}) {
+  const log = [];
+  const actions = {
+    move: (d) => log.push(d < 0 ? 'left' : 'right'),
+    rotate: () => log.push('rotate'),
+    drop: () => log.push('drop'),
+    soft: (on) => log.push(on ? 'fast' : 'slow'),
+  };
+  const [[x, y, time], ...rest] = points;
+  const gesture = new Gesture({ x, y, time, cell, actions });
+  for (const p of rest) gesture.move(...p);
+  if (lift) gesture.end(...points[points.length - 1]);
+  return { log, gesture };
+}
+/** A straight path sampled every 8ms, like a real touch screen. */
+function line(from, to, ms, t0 = 0) {
+  const n = Math.max(1, Math.round(ms / 8));
+  return Array.from({ length: n + 1 }, (_, i) => [
+    from[0] + ((to[0] - from[0]) * i) / n,
+    from[1] + ((to[1] - from[1]) * i) / n,
+    t0 + (ms * i) / n,
+  ]);
+}
+
+test('touch: a tap rotates, even with a slight wobble, but a long press does not', () => {
+  assert.deepEqual(swipe([[100, 100, 0], [104, 103, 60]]).log, ['rotate']);
+  const { log, gesture } = swipe([[100, 100, 0]], { lift: false });
+  gesture.end(100, 100, 600);
+  assert.deepEqual(log, []);
+});
+
+test('touch: dragging moves one column per cell and can reverse', () => {
+  assert.deepEqual(swipe(line([100, 100], [180, 104], 300)).log, ['right', 'right', 'right']);
+  const there = line([100, 100], [155, 100], 200);
+  const back = line([155, 100], [100, 100], 200, 208);
+  assert.deepEqual(swipe([...there, ...back]).log, ['right', 'right', 'left', 'left']);
+  assert.deepEqual(swipe(line([200, 100], [140, 102], 60)).log, ['left', 'left']);
+});
+
+test('touch: a flick down drops without changing column', () => {
+  for (const ms of [50, 90, 150, 220]) {
+    const { log } = swipe(line([100, 100], [130, 240], ms));
+    assert.equal(log.at(-1), 'drop', `${ms}ms: ${log}`);
+    assert.ok(!log.includes('left') && !log.includes('right'), `${ms}ms: ${log}`);
+    assert.equal(log.filter((a) => a === 'drop').length, 1);
+  }
+});
+
+test('touch: a slow pull only speeds the piece up, until lifted or moved back up', () => {
+  assert.deepEqual(swipe(line([100, 100], [102, 220], 900)).log, ['fast', 'slow']);
+  const pull = line([100, 100], [100, 180], 500);
+  const up = line([100, 180], [100, 150], 200, 508);
+  assert.deepEqual(swipe([...pull, ...up], { lift: false }).log, ['fast', 'slow']);
+});
+
+test('touch: a pull does not carry over to the next piece', () => {
+  const { log, gesture } = swipe(line([100, 100], [100, 180], 400), { lift: false });
+  gesture.nextPiece();
+  assert.deepEqual(log, ['fast', 'slow']);
+  for (const p of line([100, 180], [100, 260], 80, 410)) gesture.move(...p);
+  gesture.end(100, 260, 490);
+  assert.ok(!log.includes('drop'), String(log));
 });

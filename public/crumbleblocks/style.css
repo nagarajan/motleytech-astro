@@ -6,6 +6,10 @@
   --muted: #b5a394;
   --accent: #ff9f5a;
   --board-h: min(calc(100dvh - 110px), 760px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
 }
 
 * { box-sizing: border-box; }
@@ -50,7 +54,7 @@ main {
 }
 
 .stats, aside { display: grid; gap: 12px; }
-.stat, aside section {
+.stat, .next, .volume, .scores, .keys, .help, .settings {
   padding: 12px 14px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -73,7 +77,7 @@ main {
   border: 2px solid var(--line);
   border-radius: 10px;
 }
-#board { display: block; width: 100%; height: 100%; }
+#board { display: block; width: 100%; height: 100%; touch-action: none; }
 #next { display: block; width: 100px; height: 60px; }
 
 #toast {
@@ -114,6 +118,8 @@ main {
   text-transform: none;
 }
 #overlay p { margin: 0; }
+.overlay-main { display: grid; justify-items: center; gap: 12px; width: 100%; }
+#extras { display: none; }
 #overlay .hint { color: var(--muted); font-size: 0.85rem; }
 form { display: grid; gap: 10px; width: min(100%, 230px); }
 
@@ -137,7 +143,9 @@ button {
   font-weight: 700;
   cursor: pointer;
 }
-button:hover { filter: brightness(1.1); }
+@media (hover: hover) {
+  button:hover { filter: brightness(1.1); }
+}
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
 #sound {
@@ -157,6 +165,7 @@ button:hover { filter: brightness(1.1); }
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 input[type="range"] { min-width: 0; padding: 0; accent-color: var(--accent); }
 
 .tune {
@@ -199,30 +208,10 @@ kbd {
   font: inherit;
 }
 
-.touch { display: none; }
+.touch, #pause { display: none; }
 
-@media (pointer: coarse) {
-  .touch {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 6px;
-    padding: 0 10px 14px;
-    max-width: 600px;
-    margin: 0 auto;
-  }
-  .touch button {
-    padding: 16px 0;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    color: var(--text);
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  .keys { display: none; }
-}
-
-@media (max-width: 760px) {
+/* A narrow window on a computer. */
+@media (max-width: 760px) and (pointer: fine) {
   :root { --board-h: min(calc(100dvh - 250px), calc(200vw - 60px)); }
   header { width: 100%; height: 52px; padding: 10px 14px; }
   h1 { font-size: 1.3rem; }
@@ -253,16 +242,187 @@ kbd {
   #next { width: 50px; height: 30px; }
 }
 
-@media (max-width: 760px) and (pointer: coarse) {
-  body { display: flex; flex-direction: column; }
-  main { display: contents; }
-  .stats { padding: 0 10px 8px; }
-  .board-wrap { align-self: center; margin-bottom: 8px; }
-  .touch { order: 1; width: 100%; }
-  aside { order: 2; align-self: center; padding: 0 10px 14px; }
-}
-
-@media (max-width: 350px) {
+@media (max-width: 350px) and (pointer: fine) {
   header a { display: none; }
   .next { right: 14px; }
+}
+
+/* ---------- Phones and tablets ---------- */
+
+@media (pointer: coarse) {
+  :root {
+    --edge: 8px;
+    --bar: 48px;
+    --pads: 68px;
+    --pad-t: calc(var(--safe-t) + 6px);
+    --pad-b: calc(var(--safe-b) + var(--edge));
+    --pad-l: max(var(--safe-l), var(--edge));
+    --pad-r: max(var(--safe-r), var(--edge));
+    --board-h: min(
+      calc(100dvh - var(--bar) - var(--pads) - 2 * var(--edge) - var(--pad-t) - var(--pad-b)),
+      calc(2 * (100vw - var(--pad-l) - var(--pad-r)))
+    );
+  }
+
+  /* The game never scrolls, zooms or selects text; only the menu scrolls. */
+  html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template: "stats" var(--bar) "board" 1fr "pads" auto / 1fr;
+    gap: var(--edge);
+    min-height: 0;
+    padding: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main { display: contents; }
+  aside, #play-hint, .stat.best { display: none; }
+
+  .stats {
+    grid-area: stats;
+    grid-template-columns: 1.6fr 0.9fr 0.9fr 1fr;
+    gap: 6px;
+    padding-right: 54px; /* room for the pause button */
+  }
+  .stats .stat, .stats .next {
+    min-width: 0;
+    padding: 4px 8px;
+    overflow: hidden;
+  }
+  .stats h2 { margin: 0; font-size: 0.6rem; line-height: 1.3; }
+  .stats p { font-size: 1.15rem; }
+  .stats .next { display: grid; place-items: center; }
+  .stats .next h2 { display: none; }
+  #next { width: 60px; height: 36px; }
+
+  #pause {
+    position: absolute;
+    top: var(--pad-t);
+    right: var(--pad-r);
+    display: block;
+    width: 48px;
+    height: var(--bar);
+    padding: 0;
+  }
+  .board-wrap { grid-area: board; place-self: center; }
+
+  .touch {
+    grid-area: pads;
+    display: grid;
+    grid-template-columns: 1fr 1fr 0.9fr 0.85fr 1.35fr;
+    gap: 6px;
+    height: var(--pads);
+  }
+  .pad { display: contents; }
+  .touch button, #pause {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--text);
+    touch-action: none;
+  }
+  .touch button { min-width: 0; padding: 0; font-size: 1.5rem; }
+  .touch [data-action="rotate"] { background: #4a3323; font-size: 2rem; }
+  /* Kept clear of its neighbours, because a stray drop cannot be undone. */
+  .touch [data-action="drop"] {
+    margin: 6px 8px;
+    border-color: var(--accent);
+    color: var(--accent);
+    font-size: 0.85rem;
+  }
+  .touch .pressed, #pause.pressed { background: var(--accent); color: #2a1608; }
+
+  .no-buttons .touch { display: none; }
+
+  #overlay {
+    position: fixed;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: minmax(0, 420px);
+    align-content: start;
+    align-content: safe center;
+    justify-content: center;
+    gap: 16px;
+    padding: calc(var(--safe-t) + 14px) calc(var(--pad-r) + 8px) calc(var(--safe-b) + 14px) calc(var(--pad-l) + 8px);
+    background: rgb(27 21 18 / 0.94);
+    overflow: hidden auto;
+    touch-action: pan-y;
+  }
+  #overlay header { width: 100%; padding: 0; }
+  #overlay #play { min-width: 200px; padding: 14px 26px; font-size: 1.15rem; }
+  #extras { display: grid; gap: 10px; text-align: left; }
+  #extras h2 { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; }
+  #overlay[data-state="over"] .scores { order: -1; } /* show the new score first */
+  .settings label { display: flex; align-items: center; gap: 10px; }
+  #sound { min-width: 44px; min-height: 40px; }
+  .volume input { height: 32px; }
+  .tune { position: static; width: auto; }
+}
+
+/* The board size depends on --pads, so it is worked out where that changes. */
+@media (pointer: coarse) and (orientation: portrait) {
+  .no-buttons .board-wrap {
+    height: min(
+      calc(100dvh - var(--bar) - 2 * var(--edge) - var(--pad-t) - var(--pad-b)),
+      calc(2 * (100vw - var(--pad-l) - var(--pad-r)))
+    );
+  }
+}
+
+/* Very small phones. */
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 359px) {
+  .stats { grid-template-columns: 1.9fr 0.9fr 0.9fr 1fr; gap: 4px; padding-right: 48px; }
+  .stats .stat, .stats .next { padding: 4px 5px; }
+  .stats p { font-size: 1rem; }
+  .stats h2 { font-size: 0.55rem; letter-spacing: 0; }
+  #next { width: 45px; height: 27px; }
+  h1 { font-size: 1.3rem; }
+  header a { font-size: 0.85rem; }
+  #pause { width: 44px; }
+  .touch { grid-template-columns: 1fr 1fr 0.9fr 1.05fr 1.2fr; gap: 5px; }
+  .touch [data-action="drop"] { margin: 6px 4px; font-size: 0.8rem; }
+}
+
+/* Tablet held upright: clusters under each thumb instead of one stretched row. */
+@media (pointer: coarse) and (orientation: portrait) and (min-width: 600px) {
+  :root { --bar: 60px; --pads: 96px; }
+  .touch { grid-template-columns: 110px 110px 100px 1fr 170px; gap: 10px; }
+  .touch [data-action="drop"] { justify-self: center; width: 110px; font-size: 1.05rem; }
+  .stats p { font-size: 1.5rem; }
+  .stats h2 { font-size: 0.7rem; }
+}
+
+/* Sideways: full-height board in the middle, controls on both sides. */
+@media (pointer: coarse) and (orientation: landscape) {
+  :root { --board-h: calc(100dvh - var(--pad-t) - var(--pad-b)); }
+  body {
+    grid-template: "stats board ." var(--bar) "left board right" 1fr / 1fr auto 1fr;
+    column-gap: 14px;
+  }
+  .stats { padding-right: 0; max-width: 340px; }
+  .touch { display: contents; }
+  .pad { display: grid; gap: 10px; align-self: end; margin-bottom: 4vh; }
+  .pad.left {
+    grid-area: left;
+    grid-template: "l r" clamp(76px, 26vh, 120px) "d d" clamp(56px, 18vh, 84px) / 1fr 1fr;
+    justify-self: start;
+    width: min(100%, 250px);
+  }
+  .pad.left [data-action="down"] { grid-area: d; }
+  .pad.right {
+    grid-area: right;
+    grid-template-rows: clamp(48px, 15vh, 70px) clamp(96px, 32vh, 150px);
+    gap: 18px;
+    justify-self: end;
+    width: min(70%, 180px);
+  }
+  .touch [data-action="drop"] { margin: 0; font-size: 1rem; }
+
+  #overlay { grid-template-columns: minmax(0, 360px) minmax(0, 360px); column-gap: 28px; }
+  #overlay header { grid-column: 1 / -1; max-width: none; }
+  .overlay-main { align-self: start; }
 }

@@ -2,10 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="CrumbleBlocks: a falling-block puzzle that gets faster with every level.">
   <title>CrumbleBlocks | MotleyTech</title>
-  <link rel="icon" href="/favicon.ico">
+  <meta name="theme-color" content="#1b1512">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CrumbleBlocks">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./icon-180.png">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -27,15 +34,32 @@
       <canvas id="board" aria-label="Game board"></canvas>
       <p id="toast" role="status"></p>
       <div id="overlay">
-        <h2 id="overlay-title">Ready?</h2>
-        <p id="overlay-text">Fill a row to crumble it. Every 10 lines, the blocks fall faster.</p>
-        <form id="name-form" hidden>
-          <label for="name">You made the top 10! Your name:</label>
-          <input id="name" type="text" maxlength="16" autocomplete="off" spellcheck="false">
-          <button type="submit">Save score</button>
-        </form>
-        <button id="play" type="button">Play</button>
-        <p id="play-hint" class="hint">or press Enter</p>
+        <div class="overlay-main">
+          <h2 id="overlay-title">Ready?</h2>
+          <p id="overlay-text">Fill a row to crumble it. Every 10 lines, the blocks fall faster.</p>
+          <form id="name-form" hidden>
+            <label for="name">You made the top 10! Your name:</label>
+            <input id="name" type="text" maxlength="16" autocomplete="off" spellcheck="false">
+            <button type="submit">Save score</button>
+          </form>
+          <button id="play" type="button">Play</button>
+          <p id="play-hint" class="hint">or press Enter</p>
+        </div>
+        <!-- Touch screens only. The volume and scores panels move in here too. -->
+        <div id="extras">
+          <section class="help">
+            <h2>Controls</h2>
+            <dl>
+              <div><dt>Drag left or right</dt><dd>Move</dd></div>
+              <div><dt>Tap</dt><dd>Rotate</dd></div>
+              <div><dt>Drag down and hold</dt><dd>Faster</dd></div>
+              <div><dt>Flick down</dt><dd>Drop</dd></div>
+            </dl>
+          </section>
+          <section class="settings">
+            <label><input id="show-buttons" type="checkbox"> Show buttons</label>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -63,13 +87,17 @@
     </aside>
   </main>
 
-  <div class="touch" aria-label="Touch controls">
-    <button type="button" data-action="left" aria-label="Move left">&larr;</button>
-    <button type="button" data-action="right" aria-label="Move right">&rarr;</button>
-    <button type="button" data-action="rotate" aria-label="Rotate">&#8635;</button>
-    <button type="button" data-action="down" aria-label="Move down faster">&darr;</button>
-    <button type="button" data-action="drop" aria-label="Drop">Drop</button>
-    <button type="button" data-action="pause" aria-label="Pause">II</button>
+  <button id="pause" type="button" data-action="pause" aria-label="Pause">II</button>
+  <div class="touch" role="group" aria-label="Touch controls">
+    <div class="pad left">
+      <button type="button" data-action="left" aria-label="Move left">&larr;</button>
+      <button type="button" data-action="right" aria-label="Move right">&rarr;</button>
+      <button type="button" data-action="down" aria-label="Move down faster">&darr;</button>
+    </div>
+    <div class="pad right">
+      <button type="button" data-action="drop" aria-label="Drop">Drop</button>
+      <button type="button" data-action="rotate" aria-label="Rotate">&#8635;</button>
+    </div>
   </div>
 
   <script type="module" src="./game.js"></script>

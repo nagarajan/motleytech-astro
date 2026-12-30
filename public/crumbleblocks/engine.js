@@ -43,6 +43,7 @@ export class Game {
     this.clearDelay = 0; // ms that full rows stay up while they crumble
     this.clearing = null;
     this.dropping = null;
+    this.spawned = 0;
     this.next = this.draw();
     this.spawn();
   }
@@ -68,6 +69,7 @@ export class Game {
     const type = this.next;
     const { size, cells } = SHAPES[type];
     this.next = this.draw();
+    this.spawned += 1;
     this.piece = {
       type,
       size,
